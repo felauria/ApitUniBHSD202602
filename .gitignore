@@ -6,3 +6,5 @@ uv.lock
 
 nginx/logs/*
 !nginx/logs/.gitkeep
+
+logs/

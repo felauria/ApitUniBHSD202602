@@ -86,3 +86,32 @@ Criada a partir da `multicamadas`. O tutorial completo está no [README.md](READ
 * `nginx/nginx.conf`: escuta na porta 8080 e repassa para o Uvicorn em `127.0.0.1:8000`, com rate limiting (10 req/s por IP, burst 20, resposta 429), limite de conexões, `client_max_body_size`, cabeçalhos de segurança, `server_tokens off` e erros 429/503 em JSON.
 * O Uvicorn roda com `--proxy-headers --forwarded-allow-ips=127.0.0.1` para enxergar o IP real do cliente.
 * `.gitignore` atualizado para ignorar os logs e as pastas temporárias em `nginx/logs/`.
+
+---
+
+# Modificações — branch `observabilidade`
+
+Criada a partir da `nginx-proxy`. Os detalhes estão na seção 4 do [README.md](README.md).
+
+## 8. Instrumentação da API
+
+* Dependências novas: `prometheus-client` e `loguru`.
+* `app/core/metrics.py`: métricas `http_requests_total`, `http_request_duration_seconds` e `http_requests_in_progress`, mais o middleware que mede cada requisição.
+* `app/core/logging.py`: logs no terminal e em JSON (`logs/api.log`), com os logs do Uvicorn redirecionados para o Loguru.
+* `app/api/routes/metrics.py`: endpoint `GET /metrics`.
+* `app/api/routes/registros.py`: logs de criação, atualização, remoção e falhas.
+* `app/core/database.py`: o caminho do banco pode ser definido pela variável `DB_PATH` (usada no Docker).
+
+## 9. Orquestração
+
+* `Dockerfile` e `.dockerignore` da API.
+* `docker-compose.yml` com `api`, `nginx`, `prometheus` e `grafana`.
+* `nginx/docker.conf`: mesma configuração do proxy, com `upstream` apontando para `api:8000`.
+* `monitoring/prometheus/prometheus.yml`: coleta da API a cada 5 s.
+* `monitoring/grafana/`: fonte de dados e dashboard provisionados automaticamente.
+* `/metrics` bloqueado no Nginx (local e Docker).
+
+## 10. Dashboard e teste de carga
+
+* Dashboard "API - Observabilidade" com os painéis de vazão, taxa de erros (4xx e 5xx) e latência média.
+* `scripts/teste_carga.py` para gerar tráfego.

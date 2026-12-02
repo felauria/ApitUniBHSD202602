@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+from loguru import logger
 
 from app.repositories import registro as repository
 from app.schemas.registro import RegistroCreate, RegistroResponse
@@ -16,8 +17,11 @@ def validar_titulo(registro: RegistroCreate):
 def criar_registro(registro: RegistroCreate):
     validar_titulo(registro)
     try:
-        return repository.criar(registro)
+        novo = repository.criar(registro)
+        logger.info("Registro {} criado", novo["id"])
+        return novo
     except Exception as e:
+        logger.error("Falha ao criar registro: {}", e)
         # Requisito 5: Código 500 (Internal Server Error)
         raise HTTPException(status_code=500, detail=f"Erro interno no banco de dados: {str(e)}")
 
@@ -42,8 +46,11 @@ def atualizar_registro(registro_id: int, registro: RegistroCreate):
     if repository.buscar_por_id(registro_id) is None:
         raise HTTPException(status_code=404, detail="Registro não encontrado para atualização.")
     try:
-        return repository.atualizar(registro_id, registro)
+        atualizado = repository.atualizar(registro_id, registro)
+        logger.info("Registro {} atualizado", registro_id)
+        return atualizado
     except Exception as e:
+        logger.error("Falha ao atualizar registro {}: {}", registro_id, e)
         raise HTTPException(status_code=500, detail=f"Erro interno: {str(e)}")
 
 
@@ -52,4 +59,5 @@ def deletar_registro(registro_id: int):
     if repository.buscar_por_id(registro_id) is None:
         raise HTTPException(status_code=404, detail="Registro não encontrado para exclusão.")
     repository.deletar(registro_id)
+    logger.info("Registro {} removido", registro_id)
     return {"mensagem": "Registro removido com sucesso."}

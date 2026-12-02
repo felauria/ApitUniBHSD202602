@@ -1,7 +1,8 @@
 """Camada de banco de dados: conexão com o SQLite e criação das tabelas."""
+import os
 import sqlite3
 
-DB_PATH = "banco_a3.db"
+DB_PATH = os.getenv("DB_PATH", "banco_a3.db")
 
 
 def conectar_banco():
