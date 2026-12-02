@@ -2,8 +2,8 @@
 
 As rotas não escrevem SQL; elas chamam estas funções.
 """
-from database import conectar_banco
-from models import RegistroCreate
+from app.core.database import conectar_banco
+from app.schemas.registro import RegistroCreate
 
 
 def listar() -> list[dict]:

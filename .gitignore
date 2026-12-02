@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 banco_a3.db
 uv.lock
+
+nginx/logs/*
+!nginx/logs/.gitkeep

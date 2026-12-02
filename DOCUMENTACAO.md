@@ -59,3 +59,30 @@ Todos os endpoints foram testados com a API rodando:
 | `DELETE /registros/1` | 200 | ✅ 200 |
 | `DELETE /registros/1` de novo | 404 | ✅ 404 |
 | `GET /docs` | 200 | ✅ 200 |
+
+---
+
+# Modificações — branch `nginx-proxy`
+
+Criada a partir da `multicamadas`. O tutorial completo está no [README.md](README.md).
+
+## 6. Segmentação em pacotes
+
+| Antes (`multicamadas`) | Depois (`nginx-proxy`) |
+|---|---|
+| `database.py` | `app/core/database.py` |
+| `models.py` | `app/schemas/registro.py` |
+| `repository.py` | `app/repositories/registro.py` |
+| rotas em `main.py` | `app/api/routes/registros.py` (`APIRouter`) |
+| `main.py` | `app/main.py` (só cria o app e registra o router) |
+
+* Cada pasta tem um `__init__.py`, o que a torna um pacote Python.
+* Os imports passaram a ser absolutos (`from app.core.database import conectar_banco`).
+* O comando de execução mudou para `uv run uvicorn app.main:app --reload`.
+* Foi criado o endpoint `GET /health`.
+
+## 7. Nginx como proxy reverso
+
+* `nginx/nginx.conf`: escuta na porta 8080 e repassa para o Uvicorn em `127.0.0.1:8000`, com rate limiting (10 req/s por IP, burst 20, resposta 429), limite de conexões, `client_max_body_size`, cabeçalhos de segurança, `server_tokens off` e erros 429/503 em JSON.
+* O Uvicorn roda com `--proxy-headers --forwarded-allow-ips=127.0.0.1` para enxergar o IP real do cliente.
+* `.gitignore` atualizado para ignorar os logs e as pastas temporárias em `nginx/logs/`.

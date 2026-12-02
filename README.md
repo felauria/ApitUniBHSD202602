@@ -1,84 +1,310 @@
-# Template de API RESTful (FastAPI + SQLite) - Monolito (Projeto A3)
+# API RESTful (FastAPI + SQLite) em pacotes, atrás de um proxy reverso Nginx
 
-> ✅ **Branch `multicamadas`:** esta branch já contém a refatoração em camadas (`main.py`, `repository.py`, `models.py`, `database.py`). O que foi feito está documentado em **[DOCUMENTACAO.md](DOCUMENTACAO.md)**. Para executar: `uv sync` e depois `uv run uvicorn main:app --reload`.
+> ✅ **Branch `nginx-proxy`:** continuação da branch `multicamadas`. Aqui o código foi **segmentado em pacotes por responsabilidade** e a API passou a ser publicada **atrás do Nginx** (proxy reverso com rate limiting). O histórico da refatoração anterior está em **[DOCUMENTACAO.md](DOCUMENTACAO.md)**.
 
-> 💡 **AVISO IMPORTANTE:** Este repositório contém a estrutura base desenvolvida para o **Projeto A3** em formato **monolítico**. Todo o ciclo de vida da aplicação — conexão com o banco, estruturação de dados e roteamento — está concentrado em um único arquivo (`main.py`). Ao final deste documento, há um guia prático de como evoluir esta base para o **Projeto A4**, adotando uma arquitetura em múltiplas camadas.
+**Equipe:** _(preencher com o nome dos integrantes)_
 
-Esta é uma API educacional desenvolvida em Python com o framework **FastAPI** e banco de dados relacional **SQLite**. Ela atende aos requisitos iniciais de persistência de dados e documentação automática, servindo como backend para integração com a UC de Usabilidade.
+API educacional em Python com **FastAPI**, **Uvicorn** e **SQLite**, que implementa um CRUD de `registros`.
 
-## 🛠 Tecnologias e Pré-requisitos
+## Sumário
 
-* **Python 3.8+**
-* **uv** (Gerenciador de pacotes e projetos ultrarrápido para Python)
-* **FastAPI** (Framework web de alta performance)
-* **Uvicorn** (Servidor web ASGI)
-* **SQLite** (Banco de dados relacional nativo do Python)
-
-## ⚙️ Como configurar e executar (usando `uv`)
-
-1. Clone este repositório para o seu ambiente local (ou abra no GitHub Codespaces).
-2. No terminal, dentro da pasta do projeto, instale o **uv**
-```bash
-pip install uv
-```
-3. No terminal, dentro da pasta do projeto, inicialize o ambiente com o **uv** (isso criará o `pyproject.toml` e preparará o ambiente virtual isolado):
-   ```bash
-   uv init
-   ```
-4. Adicione as dependências do projeto. O **uv** fará o download e a instalação em frações de segundo:
-   ```bash
-   uv add fastapi uvicorn
-   ```
-5. Inicie o servidor local da API utilizando o comando `run` do **uv**:
-   ```bash
-   uv run uvicorn main:app --reload
-   ```
-   *(Na primeira execução, o banco de dados será criado automaticamente na mesma pasta).*
-
-6. O servidor estará rodando em: `http://127.0.0.1:8000`
-
-## 📖 Documentação e Testes (Swagger UI)
-
-A API possui documentação interativa gerada automaticamente. Você não precisa de ferramentas externas como Postman ou Insomnia para testar as rotas.
-
-Com o servidor em execução, acesse no navegador:
-👉 **[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)**
-
-## 🚀 Resumo dos Endpoints Disponíveis
-
-A API implementa o CRUD completo. Todos os endpoints estão definidos no arquivo `main.py`:
-
-* **POST `/registros`**: Cria um novo registro no banco (Status `201 Created` ou `400 Bad Request`).
-* **GET `/registros`**: Retorna a lista com todos os registros salvos (Status `200 OK`).
-* **GET `/registros/{id}`**: Busca os detalhes de um registro específico (Status `200 OK` ou `404 Not Found`).
-* **PUT `/registros/{id}`**: Atualiza os dados de um registro existente (Status `200 OK` ou `404 Not Found`).
-* **DELETE `/registros/{id}`**: Exclui um registro do banco de dados (Status `200 OK` ou `404 Not Found`).
+1. [Estrutura do projeto em pacotes](#1-estrutura-do-projeto-em-pacotes)
+2. [Executar só a API (sem Nginx)](#2-executar-só-a-api-sem-nginx)
+3. [Mini tutorial: configurando o Nginx como proxy reverso](#3-mini-tutorial-configurando-o-nginx-como-proxy-reverso)
+4. [Endpoints](#4-endpoints)
+5. [Referências](#5-referências)
 
 ---
 
-## 🏗️ Guia de Evolução: Do Monolito (A3) para Múltiplas Camadas (A4)
+## 1. Estrutura do projeto em pacotes
 
-Manter todo o código em um único arquivo (`main.py`) é excelente para o aprendizado inicial e testes rápidos, mas torna a manutenção difícil conforme o sistema cresce. 
+```text
+ApitUniBHSD202602/
+├── app/
+│   ├── __init__.py
+│   ├── main.py                 # Ponto de entrada: cria o FastAPI, ciclo de vida e registro das rotas
+│   ├── core/
+│   │   ├── __init__.py
+│   │   └── database.py         # Infraestrutura: conexão SQLite e criação das tabelas
+│   ├── schemas/
+│   │   ├── __init__.py
+│   │   └── registro.py         # Contratos de dados: modelos Pydantic de entrada/saída
+│   ├── repositories/
+│   │   ├── __init__.py
+│   │   └── registro.py         # Acesso a dados (padrão Repository): todo o SQL do CRUD
+│   └── api/
+│       ├── __init__.py
+│       └── routes/
+│           ├── __init__.py
+│           └── registros.py    # Endpoints HTTP do recurso Registro (APIRouter)
+├── nginx/
+│   ├── nginx.conf              # Configuração do Nginx (proxy reverso + rate limiting)
+│   └── logs/                   # Logs e arquivos temporários do Nginx (não versionados)
+├── pyproject.toml
+├── DOCUMENTACAO.md
+└── README.md
+```
 
-Para o **Projeto A4**, o grupo deverá refatorar este monolito em uma **arquitetura de múltiplas camadas**. Siga estes passos para organizar a casa:
+**Fluxo de uma requisição:**
 
-1. **Isole o Banco de Dados (`database.py`)**
-   * Crie um novo arquivo chamado `database.py`.
-   * Mova para ele toda a lógica de conexão com o SQLite (a criação da `engine`, do `cursor` ou a configuração do ORM que estiverem usando) e a função que cria as tabelas iniciais.
-   * *Analogia:* Este será o almoxarifado exclusivo do seu sistema.
+```text
+Cliente → Nginx (:8080) → Uvicorn (:8000) → app/main.py → api/routes/registros.py
+        → repositories/registro.py → core/database.py → banco_a3.db
+```
 
-2. **Separe os Contratos de Dados (`models.py`)**
-   * Crie um arquivo `models.py`.
-   * Recorte do seu `main.py` todas as classes que herdam de `BaseModel` do Pydantic (como `RegistroCreate`, `RegistroResponse`, etc.) e cole neste novo arquivo.
-   * *Analogia:* Este arquivo será o setor de controle de qualidade, ditando o que pode entrar ou sair do sistema.
+Os dados que entram e saem são validados pelos modelos de `schemas/registro.py`.
 
-3. **Limpe as Rotas (`main.py`)**
-   * O seu `main.py` agora deve ficar muito mais limpo.
-   * Mantenha apenas a inicialização do FastAPI (`app = FastAPI()`) e as funções de rota (os `@app.get`, `@app.post`, etc.).
-   * No topo do `main.py`, importe os módulos que você acabou de criar:
-     ```python
-     from database import conectar_banco, criar_tabelas
-     from models import RegistroCreate, RegistroResponse
-     ```
+| Pacote | Responsabilidade | Pode importar |
+|---|---|---|
+| `app.core` | Conexão com o banco e criação das tabelas | nada do projeto |
+| `app.schemas` | Formato dos dados (Pydantic) | nada do projeto |
+| `app.repositories` | Consultas SQL | `core`, `schemas` |
+| `app.api.routes` | Endpoints HTTP e códigos de status | `repositories`, `schemas` |
+| `app.main` | Monta a aplicação | `api.routes`, `core` |
 
-Após essa divisão, seu código estará preparado para escalar, integrando facilmente novas funcionalidades de segurança, como um proxy reverso Nginx, de forma totalmente estruturada e profissional.
+O que mudou em relação à branch `multicamadas`:
+
+* `database.py` → `app/core/database.py`
+* `models.py` → `app/schemas/registro.py`
+* `repository.py` → `app/repositories/registro.py`
+* As rotas saíram do `main.py` para `app/api/routes/registros.py`, usando `APIRouter` (`prefix="/registros"`). O `app/main.py` só registra o router com `app.include_router(...)`.
+* Os imports passaram a ser absolutos a partir do pacote (`from app.core.database import ...`).
+* Foi criado o endpoint `GET /health`, usado para testar se o Nginx está alcançando a API.
+
+---
+
+## 2. Executar só a API (sem Nginx)
+
+Pré-requisitos: **Python 3.12+** e **uv**.
+
+```bash
+pip install uv          # instala o uv (só na primeira vez)
+uv sync                 # cria o .venv e instala fastapi + uvicorn
+uv run uvicorn app.main:app --reload
+```
+
+> ⚠️ O comando mudou: agora é **`app.main:app`** (módulo `main` dentro do pacote `app`), e ele deve ser executado **na raiz do projeto**.
+
+Swagger: <http://127.0.0.1:8000/docs>
+
+---
+
+## 3. Mini tutorial: configurando o Nginx como proxy reverso
+
+### 3.1 O que vamos montar
+
+```text
+                 porta 8080 (pública)            porta 8000 (só local)
+ Navegador  ───────────────────────────▶  Nginx  ──────────────────────▶  Uvicorn / FastAPI
+ / App      ◀───────────────────────────         ◀──────────────────────
+```
+
+* O cliente **só conversa com o Nginx** (porta 8080).
+* O Uvicorn escuta apenas em `127.0.0.1:8000`, então **não pode ser acessado diretamente** de outra máquina.
+* O Nginx limita a taxa de requisições por IP, adiciona cabeçalhos de segurança, esconde a sua versão e devolve erros em JSON.
+
+### 3.2 Instalar o Nginx
+
+| Sistema | Comando |
+|---|---|
+| macOS (Homebrew) | `brew install nginx` |
+| Ubuntu / Debian / WSL | `sudo apt update && sudo apt install nginx` |
+| Windows | Baixe o zip em <https://nginx.org/en/download.html>, extraia (ex.: `C:\nginx`) e use o `nginx.exe` de lá |
+
+Confira a instalação:
+
+```bash
+nginx -v
+```
+
+> No Ubuntu o `apt` pode iniciar um Nginx padrão na porta 80. Ele não atrapalha, porque o nosso usa a 8080. Se quiser desligá-lo: `sudo systemctl stop nginx`.
+
+### 3.3 Entender o `nginx/nginx.conf`
+
+O arquivo já está no repositório. Os trechos principais:
+
+**a) Rate limiting (limite de taxa)**
+
+```nginx
+limit_req_zone $binary_remote_addr zone=api_limit:10m rate=10r/s;
+limit_req_status 429;
+```
+
+Cria uma zona de memória que conta as requisições **por IP**: no máximo **10 por segundo**. Quem passar do limite recebe **429 Too Many Requests**.
+
+**b) Upstream (para onde o Nginx repassa)**
+
+```nginx
+upstream fastapi_backend {
+    server 127.0.0.1:8000;
+    keepalive 16;
+}
+```
+
+É o "endereço interno" da aplicação. Se você adicionar outra linha `server` (ex.: `server 127.0.0.1:8001;`), o Nginx passa a funcionar como **balanceador de carga** (round-robin).
+
+**c) O servidor público**
+
+```nginx
+server {
+    listen 8080;
+    client_max_body_size 1m;                      # corpo máximo de 1 MB
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    ...
+    location / {
+        limit_req  zone=api_limit burst=20 nodelay;   # aceita picos de até 20 extras
+        limit_conn conn_limit 20;                     # até 20 conexões simultâneas por IP
+        proxy_pass http://fastapi_backend;
+
+        proxy_set_header Host              $host:$server_port;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+* `proxy_pass` encaminha a requisição ao Uvicorn.
+* Os cabeçalhos `X-Forwarded-*` informam à API o **IP real do cliente** e o protocolo original. Sem eles, o FastAPI veria todas as requisições vindo de `127.0.0.1`.
+* `server_tokens off` (no bloco `http`) esconde a versão do Nginx.
+* `error_page 429` e `error_page 502 503 504` devolvem respostas em **JSON**, no mesmo padrão da API.
+
+### 3.4 Subir a API atrás do proxy
+
+Abra **dois terminais** na raiz do projeto.
+
+**Terminal 1: API (Uvicorn só em localhost)**
+
+```bash
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
+```
+
+* `--host 127.0.0.1`: a API não fica exposta na rede, só o Nginx a alcança.
+* `--proxy-headers --forwarded-allow-ips=127.0.0.1`: o Uvicorn passa a confiar nos cabeçalhos `X-Forwarded-*` **apenas** quando eles vêm do Nginx (localhost). Assim os logs mostram o IP real do cliente.
+
+**Terminal 2: Nginx**
+
+macOS / Linux:
+
+```bash
+nginx -p "$PWD/nginx" -c nginx.conf -t     # valida a configuração
+nginx -p "$PWD/nginx" -c nginx.conf        # inicia
+```
+
+Windows (PowerShell, com o Nginx extraído em `C:\nginx`):
+
+```powershell
+C:\nginx\nginx.exe -p "$PWD\nginx" -c nginx.conf -t
+start C:\nginx\nginx.exe -ArgumentList '-p', "$PWD\nginx", '-c', 'nginx.conf'
+```
+
+> `-p` define a pasta base (`nginx/`) e `-c` o arquivo de configuração dentro dela. Assim o Nginx roda com a configuração do projeto, sem mexer na configuração global do sistema e sem precisar de `sudo`. Logs e PID ficam em `nginx/logs/`.
+
+Comandos úteis:
+
+```bash
+nginx -p "$PWD/nginx" -c nginx.conf -s reload   # recarrega após editar o nginx.conf
+nginx -p "$PWD/nginx" -c nginx.conf -s stop     # para o Nginx
+tail -f nginx/logs/access.log                   # acompanha as requisições
+```
+
+### 3.5 Testar
+
+Abra o Swagger **pelo Nginx**: <http://localhost:8080/docs>
+
+Ou pelo terminal:
+
+```bash
+# Saúde da API passando pelo proxy
+curl -i http://localhost:8080/health
+# Note na resposta: "Server: nginx" (sem versão), X-Frame-Options e X-Content-Type-Options
+
+# CRUD
+curl -X POST http://localhost:8080/registros \
+     -H "Content-Type: application/json" \
+     -d '{"titulo": "Primeiro", "descricao": "criado via Nginx"}'
+curl http://localhost:8080/registros
+```
+
+**Testar o rate limiting** (dispara 60 requisições simultâneas):
+
+```bash
+for i in $(seq 1 60); do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/health & done | sort | uniq -c
+```
+
+Saída esperada (os números variam um pouco):
+
+```text
+  12 200
+  48 429
+```
+
+**Testar a API fora do ar:** pare o Uvicorn (Ctrl+C no Terminal 1) e rode `curl -i http://localhost:8080/health`. O Nginx responde:
+
+```json
+{"detail": "Serviço temporariamente indisponível."}
+```
+
+com status **503**, em vez de uma página de erro HTML.
+
+### 3.6 Resultados obtidos
+
+Testes executados com a API atrás do Nginx (porta 8080):
+
+| Requisição (via Nginx) | Esperado | Obtido |
+|---|---|---|
+| `POST /registros` válido | 201 | ✅ 201 |
+| `POST /registros` com título vazio | 400 | ✅ 400 |
+| `GET /registros` | 200 | ✅ 200 |
+| `GET /registros/1` | 200 | ✅ 200 |
+| `GET /registros/99` | 404 | ✅ 404 |
+| `PUT /registros/1` | 200 | ✅ 200 |
+| `PUT /registros/99` | 404 | ✅ 404 |
+| `DELETE /registros/1` | 200 | ✅ 200 |
+| `DELETE /registros/1` de novo | 404 | ✅ 404 |
+| `GET /docs` e `GET /openapi.json` | 200 | ✅ 200 |
+| 60 requisições simultâneas | parte com 429 | ✅ 12 × 200, 48 × 429 |
+| Uvicorn desligado | 503 em JSON | ✅ 503 |
+| IP do cliente no log do Uvicorn | IP de `X-Forwarded-For` | ✅ |
+
+### 3.7 Problemas comuns
+
+| Sintoma | Causa provável / solução |
+|---|---|
+| `bind() to 0.0.0.0:8080 failed (Address already in use)` | Já existe algo na porta 8080 (talvez outro Nginx). Pare-o com `-s stop` ou troque o `listen`. |
+| `open() ".../logs/error.log" failed` | A pasta `nginx/logs/` não existe. Rode `mkdir -p nginx/logs`. |
+| Toda requisição retorna 503 em JSON | O Uvicorn não está rodando em `127.0.0.1:8000`. |
+| `ModuleNotFoundError: No module named 'app'` | Rode o Uvicorn **na raiz do projeto**, com `app.main:app`. |
+| Mudei o `nginx.conf` e nada aconteceu | Faltou `nginx -p "$PWD/nginx" -c nginx.conf -s reload`. |
+
+### 3.8 Próximos passos (opcional)
+
+* **HTTPS:** adicionar `listen 443 ssl;` com `ssl_certificate` e `ssl_certificate_key` (certificados do Let's Encrypt, em produção).
+* **Balanceamento de carga:** subir um segundo Uvicorn na porta 8001 e adicionar `server 127.0.0.1:8001;` no bloco `upstream`.
+* **Autenticação básica:** `auth_basic` e `auth_basic_user_file` em rotas administrativas.
+
+---
+
+## 4. Endpoints
+
+| Método e rota | Descrição | Status |
+|---|---|---|
+| `POST /registros` | Cria um registro | 201, 400 |
+| `GET /registros` | Lista todos os registros | 200 |
+| `GET /registros/{id}` | Busca um registro | 200, 404 |
+| `PUT /registros/{id}` | Atualiza um registro | 200, 400, 404 |
+| `DELETE /registros/{id}` | Remove um registro | 200, 404 |
+| `GET /health` | Verificação de saúde | 200 |
+
+Via Nginx, todas as rotas também podem responder **429** (limite de taxa) e **503** (API indisponível).
+
+---
+
+## 5. Referências
+
+* [NGINX Reverse Proxy Guide](https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/)
+* [NGINX Rate Limiting](https://blog.nginx.org/blog/rate-limiting-nginx)
+* [FastAPI: Behind a Proxy](https://fastapi.tiangolo.com/advanced/behind-a-proxy/)
+* [FastAPI: Server Workers](https://fastapi.tiangolo.com/deployment/server-workers/)
+* TANENBAUM, A. S.; VAN STEEN, M. *Sistemas Distribuídos: Princípios e Paradigmas* (capítulos sobre arquitetura de software, middleware e servidores proxy).

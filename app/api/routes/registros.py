@@ -1,26 +1,9 @@
-"""Camada de rotas: inicialização do FastAPI e endpoints HTTP."""
-from contextlib import asynccontextmanager
+from fastapi import APIRouter, HTTPException
 
-from fastapi import FastAPI, HTTPException
+from app.repositories import registro as repository
+from app.schemas.registro import RegistroCreate, RegistroResponse
 
-import repository
-from database import criar_tabelas
-from models import RegistroCreate, RegistroResponse
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Cria a tabela automaticamente ao iniciar a API
-    criar_tabelas()
-    yield
-
-
-app = FastAPI(
-    title="API de Gerenciamento - Projeto A4 (Multicamadas)",
-    description="FastAPI + SQLite organizada em camadas: rotas, repositório, modelos e banco.",
-    version="2.0.0",
-    lifespan=lifespan,
-)
+router = APIRouter(prefix="/registros", tags=["Registros"])
 
 
 def validar_titulo(registro: RegistroCreate):
@@ -29,7 +12,7 @@ def validar_titulo(registro: RegistroCreate):
         raise HTTPException(status_code=400, detail="O título não pode estar em branco.")
 
 
-@app.post("/registros", response_model=RegistroResponse, status_code=201)
+@router.post("", response_model=RegistroResponse, status_code=201)
 def criar_registro(registro: RegistroCreate):
     validar_titulo(registro)
     try:
@@ -39,12 +22,12 @@ def criar_registro(registro: RegistroCreate):
         raise HTTPException(status_code=500, detail=f"Erro interno no banco de dados: {str(e)}")
 
 
-@app.get("/registros", response_model=list[RegistroResponse], status_code=200)
+@router.get("", response_model=list[RegistroResponse], status_code=200)
 def listar_registros():
     return repository.listar()
 
 
-@app.get("/registros/{registro_id}", response_model=RegistroResponse, status_code=200)
+@router.get("/{registro_id}", response_model=RegistroResponse, status_code=200)
 def buscar_registro(registro_id: int):
     registro = repository.buscar_por_id(registro_id)
     if registro is None:
@@ -53,7 +36,7 @@ def buscar_registro(registro_id: int):
     return registro
 
 
-@app.put("/registros/{registro_id}", response_model=RegistroResponse, status_code=200)
+@router.put("/{registro_id}", response_model=RegistroResponse, status_code=200)
 def atualizar_registro(registro_id: int, registro: RegistroCreate):
     validar_titulo(registro)
     if repository.buscar_por_id(registro_id) is None:
@@ -64,7 +47,7 @@ def atualizar_registro(registro_id: int, registro: RegistroCreate):
         raise HTTPException(status_code=500, detail=f"Erro interno: {str(e)}")
 
 
-@app.delete("/registros/{registro_id}", status_code=200)
+@router.delete("/{registro_id}", status_code=200)
 def deletar_registro(registro_id: int):
     if repository.buscar_por_id(registro_id) is None:
         raise HTTPException(status_code=404, detail="Registro não encontrado para exclusão.")
